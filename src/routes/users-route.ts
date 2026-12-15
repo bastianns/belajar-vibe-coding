@@ -1,0 +1,35 @@
+import { Elysia, t } from 'elysia';
+import { EmailAlreadyRegisteredError, registerUser } from '../services/user-services';
+
+export const usersRoute = new Elysia({ prefix: '/api/users' })
+  .onError(({ code, set }) => {
+    if (code === 'VALIDATION') {
+      set.status = 400;
+      return { error: 'Input tidak valid' };
+    }
+  })
+  .post(
+    '/',
+    async ({ body, set }) => {
+      try {
+        await registerUser(body);
+        set.status = 201;
+        return { data: 'OK' };
+      } catch (error) {
+        if (error instanceof EmailAlreadyRegisteredError) {
+          set.status = 409;
+          return { error: error.message };
+        }
+
+        set.status = 500;
+        return { error: 'Internal server error' };
+      }
+    },
+    {
+      body: t.Object({
+        name: t.String({ minLength: 1 }),
+        email: t.String({ minLength: 3, pattern: '^[^\\s@]+@[^\\s@]+$' }),
+        password: t.String({ minLength: 1 }),
+      }),
+    },
+  );
