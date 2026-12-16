@@ -14,9 +14,34 @@ function extractBearerToken(authorizationHeader?: string): string | null {
     return null;
   }
 
-  const match = authorizationHeader.match(/^Bearer\s+(.+)$/i);
-  const token = match?.[1]?.trim();
-  return token ? token : null;
+  const match = authorizationHeader.trim().match(/^Bearer\s+(\S+)$/i);
+  return match?.[1] ?? null;
+}
+
+async function withBearerAuth<T>(
+  authorizationHeader: string | undefined,
+  set: { status?: number | string },
+  action: (token: string) => Promise<T>,
+): Promise<{ data: T } | { error: string }> {
+  const token = extractBearerToken(authorizationHeader);
+  if (!token) {
+    set.status = 401;
+    return { error: 'Unauthorized' };
+  }
+
+  try {
+    const data = await action(token);
+    set.status = 200;
+    return { data };
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      set.status = 401;
+      return { error: error.message };
+    }
+
+    set.status = 500;
+    return { error: 'Internal server error' };
+  }
 }
 
 export const usersRoute = new Elysia({ prefix: '/api/users' })
@@ -75,45 +100,12 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
       }),
     },
   )
-  .get('/current', async ({ headers, set }) => {
-    const token = extractBearerToken(headers.authorization);
-    if (!token) {
-      set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    try {
-      const user = await getCurrentUser(token);
-      set.status = 200;
-      return { data: user };
-    } catch (error) {
-      if (error instanceof UnauthorizedError) {
-        set.status = 401;
-        return { error: error.message };
-      }
-
-      set.status = 500;
-      return { error: 'Internal server error' };
-    }
-  })
-  .delete('/logout', async ({ headers, set }) => {
-    const token = extractBearerToken(headers.authorization);
-    if (!token) {
-      set.status = 401;
-      return { error: 'Unauthorized' };
-    }
-
-    try {
+  .get('/current', ({ headers, set }) =>
+    withBearerAuth(headers.authorization, set, (token) => getCurrentUser(token)),
+  )
+  .delete('/logout', ({ headers, set }) =>
+    withBearerAuth(headers.authorization, set, async (token) => {
       await logoutUser(token);
-      set.status = 200;
-      return { data: 'OK' };
-    } catch (error) {
-      if (error instanceof UnauthorizedError) {
-        set.status = 401;
-        return { error: error.message };
-      }
-
-      set.status = 500;
-      return { error: 'Internal server error' };
-    }
-  });
+      return 'OK';
+    }),
+  );

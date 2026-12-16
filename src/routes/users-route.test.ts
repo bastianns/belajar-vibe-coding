@@ -202,6 +202,20 @@ describe('GET /api/users/current', () => {
     expect(await res.json()).toEqual({ error: 'Unauthorized' });
   });
 
+  it('returns 401 when token contains internal whitespace', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Bearer invalid token',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+  });
+
   it('returns 401 when token is not found', async () => {
     const res = await app.handle(
       new Request('http://localhost/api/users/current', {
@@ -249,6 +263,20 @@ describe('DELETE /api/users/logout', () => {
         method: 'DELETE',
         headers: {
           Authorization: 'Basic abc123',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+  });
+
+  it('returns 401 when token contains internal whitespace', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Bearer invalid token',
         },
       }),
     );
