@@ -141,3 +141,15 @@ export async function getCurrentUser(token: string): Promise<CurrentUser> {
 
   return user;
 }
+
+export async function logoutUser(token: string): Promise<void> {
+  const cleanToken = token.trim();
+  if (!cleanToken) {
+    throw new UnauthorizedError();
+  }
+
+  const [result] = await db.delete(sessions).where(eq(sessions.token, cleanToken));
+  if (result.affectedRows === 0) {
+    throw new UnauthorizedError();
+  }
+}
