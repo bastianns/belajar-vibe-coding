@@ -2,9 +2,21 @@ import { Elysia, t } from 'elysia';
 import {
   EmailAlreadyRegisteredError,
   InvalidCredentialsError,
+  UnauthorizedError,
+  getCurrentUser,
   loginUser,
   registerUser,
 } from '../services/user-services';
+
+function extractBearerToken(authorizationHeader?: string): string | null {
+  if (!authorizationHeader) {
+    return null;
+  }
+
+  const match = authorizationHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match?.[1]?.trim();
+  return token ? token : null;
+}
 
 export const usersRoute = new Elysia({ prefix: '/api/users' })
   .onError(({ code, set }) => {
@@ -61,4 +73,25 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
         password: t.String({ minLength: 1 }),
       }),
     },
-  );
+  )
+  .get('/current', async ({ headers, set }) => {
+    const token = extractBearerToken(headers.authorization);
+    if (!token) {
+      set.status = 401;
+      return { error: 'Unauthorized' };
+    }
+
+    try {
+      const user = await getCurrentUser(token);
+      set.status = 200;
+      return { data: user };
+    } catch (error) {
+      if (error instanceof UnauthorizedError) {
+        set.status = 401;
+        return { error: error.message };
+      }
+
+      set.status = 500;
+      return { error: 'Internal server error' };
+    }
+  });
