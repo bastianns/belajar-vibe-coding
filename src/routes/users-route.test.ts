@@ -31,6 +31,12 @@ const getCurrentUserMock = mock(async (token: string) => {
   throw new UnauthorizedError();
 });
 
+const logoutUserMock = mock(async (token: string) => {
+  if (token !== '550e8400-e29b-41d4-a716-446655440000') {
+    throw new UnauthorizedError();
+  }
+});
+
 mock.module('../services/user-services', () => ({
   EmailAlreadyRegisteredError,
   InvalidCredentialsError,
@@ -38,6 +44,7 @@ mock.module('../services/user-services', () => ({
   registerUser: registerUserMock,
   loginUser: loginUserMock,
   getCurrentUser: getCurrentUserMock,
+  logoutUser: logoutUserMock,
 }));
 
 const { usersRoute } = await import('./users-route');
@@ -199,6 +206,61 @@ describe('GET /api/users/current', () => {
     const res = await app.handle(
       new Request('http://localhost/api/users/current', {
         method: 'GET',
+        headers: {
+          Authorization: 'Bearer invalid-token',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+  });
+});
+
+describe('DELETE /api/users/logout', () => {
+  it('returns 200 and { data: "OK" } when token is valid', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Bearer 550e8400-e29b-41d4-a716-446655440000',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ data: 'OK' });
+  });
+
+  it('returns 401 when Authorization header is missing', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
+      }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+  });
+
+  it('returns 401 when Authorization header is not Bearer format', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
+        headers: {
+          Authorization: 'Basic abc123',
+        },
+      }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: 'Unauthorized' });
+  });
+
+  it('returns 401 when token is not found', async () => {
+    const res = await app.handle(
+      new Request('http://localhost/api/users/logout', {
+        method: 'DELETE',
         headers: {
           Authorization: 'Bearer invalid-token',
         },
