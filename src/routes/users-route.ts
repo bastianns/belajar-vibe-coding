@@ -1,5 +1,10 @@
 import { Elysia, t } from 'elysia';
-import { EmailAlreadyRegisteredError, registerUser } from '../services/user-services';
+import {
+  EmailAlreadyRegisteredError,
+  InvalidCredentialsError,
+  loginUser,
+  registerUser,
+} from '../services/user-services';
 
 export const usersRoute = new Elysia({ prefix: '/api/users' })
   .onError(({ code, set }) => {
@@ -28,6 +33,30 @@ export const usersRoute = new Elysia({ prefix: '/api/users' })
     {
       body: t.Object({
         name: t.String({ minLength: 1 }),
+        email: t.String({ minLength: 3, pattern: '^[^\\s@]+@[^\\s@]+$' }),
+        password: t.String({ minLength: 1 }),
+      }),
+    },
+  )
+  .post(
+    '/login',
+    async ({ body, set }) => {
+      try {
+        const token = await loginUser(body);
+        set.status = 200;
+        return { data: token };
+      } catch (error) {
+        if (error instanceof InvalidCredentialsError) {
+          set.status = 401;
+          return { error: error.message };
+        }
+
+        set.status = 500;
+        return { error: 'Internal server error' };
+      }
+    },
+    {
+      body: t.Object({
         email: t.String({ minLength: 3, pattern: '^[^\\s@]+@[^\\s@]+$' }),
         password: t.String({ minLength: 1 }),
       }),
